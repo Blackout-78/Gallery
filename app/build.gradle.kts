@@ -72,4 +72,6 @@ dependencies {
     // Loads photo thumbnails and video frames from the phone only. The app has no internet permission.
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.coil-kt:coil-video:2.7.0")
+
+    testImplementation("junit:junit:4.13.2")
 }

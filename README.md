@@ -22,6 +22,7 @@ These are design previews. The finished app follows this look.
 - **Remove hidden info**: location, phone model, serial numbers, owner name and notes. One photo, a selection, Select all or a whole album.
 - **Sharing** always sends cleaned copies
 - **Editor**: crop, rotate, light, color, filters. Saves a cleaned copy.
+- **Redact** (in the editor): draw black bars over private details. Replace burns the bars into the pixels and overwrites the original (asks first, no copy kept).
 - **Trash** keeps deleted items 1–30 days (your pick)
 
 ## Download

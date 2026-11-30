@@ -32,23 +32,28 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Square
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +65,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -69,18 +75,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.blackout.gallery.data.Bar
 import com.blackout.gallery.data.GalleryState
+import com.blackout.gallery.data.MediaAccess
 import com.blackout.gallery.data.MediaItem
 import com.blackout.gallery.data.Prefs
 import com.blackout.gallery.data.Privacy
+import com.blackout.gallery.data.Redact
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private enum class Tool(val label: String) { Crop("Crop"), Rotate("Rotate"), Light("Light"), Color("Color"), Filters("Filters") }
+private enum class Tool(val label: String) { Crop("Crop"), Rotate("Rotate"), Light("Light"), Color("Color"), Filters("Filters"), Redact("Redact") }
 private enum class Look(val label: String) { None("None"), Mono("Mono"), Warm("Warm"), Cool("Cool"), Fade("Fade") }
 
 /** One 4×5 color matrix for brightness, contrast, saturation and the filter. Same numbers for preview and saving. */
@@ -112,7 +122,7 @@ private fun rotate(src: Bitmap, quarter: Int): Bitmap {
     return Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true)
 }
 
-/** Edit a copy of the photo. The original is never changed. */
+/** Edit a copy of the photo. The original is never changed, except when Redact is used: then the redacted photo replaces it. */
 @Composable
 fun EditorScreen(item: MediaItem, onClose: () -> Unit) {
     val context = LocalContext.current
@@ -128,9 +138,26 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit) {
     var saturation by remember { mutableFloatStateOf(1f) }
     var look by remember { mutableStateOf(Look.None) }
     var saving by remember { mutableStateOf(false) }
+    val bars = remember { mutableStateListOf<Bar>() }
+    var confirm by remember { mutableStateOf(false) }
 
     val shown = remember(source, quarter) { source?.let { rotate(it, quarter) } }
     val matrix = colorMatrix(bright, contrast, saturation, look)
+
+    /** The edited picture: rotate, crop, color. With [withBars], black bars go on last so they stay pure black. */
+    fun render(maxSide: Int, withBars: Boolean): Bitmap {
+        val full = rotate(Privacy.decode(context, item.uri, maxSide), quarter)
+        val x = (crop.left * full.width).roundToInt().coerceIn(0, full.width - 1)
+        val y = (crop.top * full.height).roundToInt().coerceIn(0, full.height - 1)
+        val w = (crop.width * full.width).roundToInt().coerceIn(1, full.width - x)
+        val h = (crop.height * full.height).roundToInt().coerceIn(1, full.height - y)
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = ColorMatrixColorFilter(android.graphics.ColorMatrix(matrix)) }
+        Canvas(out).drawBitmap(full, -x.toFloat(), -y.toFloat(), paint)
+        if (withBars) Redact.burn(out, bars.toList(), full.width, full.height, x, y)
+        full.recycle()
+        return out
+    }
 
     fun save() {
         if (saving) return
@@ -138,22 +165,38 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit) {
         scope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
-                    val full = rotate(Privacy.decode(context, item.uri, 4096), quarter)
-                    val x = (crop.left * full.width).roundToInt().coerceIn(0, full.width - 1)
-                    val y = (crop.top * full.height).roundToInt().coerceIn(0, full.height - 1)
-                    val w = (crop.width * full.width).roundToInt().coerceIn(1, full.width - x)
-                    val h = (crop.height * full.height).roundToInt().coerceIn(1, full.height - y)
-                    val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                    val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = ColorMatrixColorFilter(android.graphics.ColorMatrix(matrix)) }
-                    Canvas(out).drawBitmap(full, -x.toFloat(), -y.toFloat(), paint)
+                    val out = render(4096, false)
                     val name = item.name.substringBeforeLast('.') + "_edit_" + System.currentTimeMillis() / 1000 + ".jpg"
                     val uri = Privacy.saveJpeg(context, out, name, "Pictures/Gallery Edited/")
                     if (!Prefs.cleanOnEdit) Privacy.copyInfo(context, item.uri, uri)
-                    out.recycle(); full.recycle()
+                    out.recycle()
                 }.isSuccess
             }
             saving = false
             Toast.makeText(context, if (ok) "Saved a copy in Gallery Edited" else "Couldn't save the copy", Toast.LENGTH_SHORT).show()
+            if (ok) { GalleryState.refresh(context); onClose() }
+        }
+    }
+
+    /** Burns the bars in and replaces the original. No copy is kept. */
+    fun replaceOriginal() {
+        if (saving) return
+        if (item.mime.lowercase() !in setOf("image/jpeg", "image/jpg")) {
+            Toast.makeText(context, "Redact works on JPEG photos", Toast.LENGTH_SHORT).show()
+            return
+        }
+        saving = true
+        scope.launch {
+            val ok = MediaAccess.allowWrite(context, listOf(item.uri)) && withContext(Dispatchers.IO) {
+                runCatching {
+                    val out = render(16384, true)
+                    val left = Redact.replace(context, item.uri, out)
+                    out.recycle()
+                    check(left.isEmpty()) { left.joinToString() }
+                }.isSuccess
+            }
+            saving = false
+            Toast.makeText(context, if (ok) "Redacted. Original replaced." else "Couldn't redact. Your original wasn't changed.", Toast.LENGTH_LONG).show()
             if (ok) { GalleryState.refresh(context); onClose() }
         }
     }
@@ -163,8 +206,8 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit) {
             Text("Cancel", color = C.Text, fontSize = 15.sp, modifier = Modifier.clickable { onClose() }.padding(10.dp))
             Text("Edit", color = C.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             Box(
-                Modifier.clip(RoundedCornerShape(20.dp)).background(C.Accent).clickable { save() }.padding(horizontal = 16.dp, vertical = 9.dp),
-            ) { Text(if (saving) "Saving…" else "Save copy", color = C.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+                Modifier.clip(RoundedCornerShape(20.dp)).background(C.Accent).clickable { if (bars.isNotEmpty()) confirm = true else save() }.padding(horizontal = 16.dp, vertical = 9.dp),
+            ) { Text(if (saving) "Saving…" else if (bars.isNotEmpty()) "Replace" else "Save copy", color = C.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
         }
 
         // The picture, with the crop frame on top.
@@ -185,6 +228,7 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit) {
                 val grab = with(LocalDensity.current) { 40.dp.toPx() }
                 DrawCanvas(
                     Modifier.fillMaxSize().pointerInput(tool, img, origin) {
+                        if (tool == Tool.Redact) { redactDrag(bars, img, origin); return@pointerInput }
                         if (tool != Tool.Crop) return@pointerInput
                         var handle = -1 // 0..3 corners, 4 = move the whole frame
                         detectDragGestures(
@@ -215,6 +259,16 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit) {
                     },
                 ) {
                     val r = Rect(origin.x + crop.left * img.width, origin.y + crop.top * img.height, origin.x + crop.right * img.width, origin.y + crop.bottom * img.height)
+                    val grip = 10.dp.toPx()
+                    bars.forEach {
+                        val tl = Offset(origin.x + it.l * img.width, origin.y + it.t * img.height)
+                        val sz = Size((it.r - it.l) * img.width, (it.b - it.t) * img.height)
+                        drawRect(Color.Black, tl, sz)
+                        if (tool == Tool.Redact) {
+                            drawRect(Color(0x99FFFFFF), tl, sz, style = Stroke(1.dp.toPx()))
+                            drawRect(Color.White, Offset(tl.x + sz.width - grip / 2, tl.y + sz.height - grip / 2), Size(grip, grip))
+                        }
+                    }
                     val dim = Color.Black.copy(alpha = 0.55f)
                     drawRect(dim, Offset(origin.x, origin.y), Size(img.width, r.top - origin.y))
                     drawRect(dim, Offset(origin.x, r.bottom), Size(img.width, origin.y + img.height - r.bottom))
@@ -240,14 +294,22 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit) {
                     SquareButton("Reset") { crop = Rect(0f, 0f, 1f, 1f) }
                 }
                 Tool.Rotate -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SquareButton("Rotate left") { quarter = (quarter + 3) % 4; crop = Rect(0f, 0f, 1f, 1f) }
-                    SquareButton("Rotate right") { quarter = (quarter + 1) % 4; crop = Rect(0f, 0f, 1f, 1f) }
+                    SquareButton("Rotate left") { quarter = (quarter + 3) % 4; crop = Rect(0f, 0f, 1f, 1f); bars.clear() }
+                    SquareButton("Rotate right") { quarter = (quarter + 1) % 4; crop = Rect(0f, 0f, 1f, 1f); bars.clear() }
                 }
                 Tool.Light -> {
                     LabeledSlider("Brightness", bright, -0.5f..0.5f) { bright = it }
                     LabeledSlider("Contrast", contrast, 0.5f..1.5f) { contrast = it }
                 }
                 Tool.Color -> LabeledSlider("Saturation", saturation, 0f..2f) { saturation = it }
+                Tool.Redact -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Drag to draw a black bar. Drag a bar to move it, its corner to resize. Replace overwrites the original.",
+                        color = C.Sub, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(top = 2.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SquareButton("Undo") { bars.removeLastOrNull() }
+                        SquareButton("Clear all") { bars.clear() }
+                    }
+                }
                 Tool.Filters -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Look.entries.forEach { l ->
                         Box(
@@ -285,7 +347,7 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit) {
                     Icon(
                         when (t) {
                             Tool.Crop -> Icons.Outlined.Crop; Tool.Rotate -> Icons.Outlined.Refresh; Tool.Light -> Icons.Outlined.LightMode
-                            Tool.Color -> Icons.Outlined.Palette; Tool.Filters -> Icons.Outlined.AutoAwesome
+                            Tool.Color -> Icons.Outlined.Palette; Tool.Filters -> Icons.Outlined.AutoAwesome; Tool.Redact -> Icons.Outlined.Square
                         },
                         null, tint = if (on) C.Accent else C.Text,
                     )
@@ -295,6 +357,57 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit) {
             }
         }
     }
+
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Replace the original?") },
+            text = { Text("This replaces the original. It can't be undone.") },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel", color = C.Sub) } },
+            confirmButton = { TextButton(onClick = { confirm = false; replaceOriginal() }) { Text("Replace", color = Color(0xFFFF5A5F)) } },
+        )
+    }
+}
+
+/** Draw, move (drag inside a bar) or resize (drag its corner) black bars. Positions are shares of the photo. */
+private suspend fun PointerInputScope.redactDrag(bars: SnapshotStateList<Bar>, img: Size, origin: Offset) {
+    val handle = 28.dp.toPx()
+    var mode = 0 // 0 new bar, 1 move, 2 resize
+    var idx = -1
+    var sx = 0f
+    var sy = 0f
+    var orig = Bar(0f, 0f, 0f, 0f)
+    fun nx(x: Float) = ((x - origin.x) / img.width).coerceIn(0f, 1f)
+    fun ny(y: Float) = ((y - origin.y) / img.height).coerceIn(0f, 1f)
+    fun end() {
+        if (mode == 0 && idx in bars.indices && bars[idx].isTiny()) bars.removeAt(idx)
+        idx = -1
+    }
+    detectDragGestures(
+        onDragStart = { p ->
+            sx = nx(p.x); sy = ny(p.y)
+            idx = bars.indexOfLast { hypot(origin.x + it.r * img.width - p.x, origin.y + it.b * img.height - p.y) < handle }
+            if (idx >= 0) mode = 2 else {
+                idx = bars.indexOfLast { sx in it.l..it.r && sy in it.t..it.b }
+                if (idx >= 0) mode = 1 else { mode = 0; bars.add(Bar(sx, sy, sx, sy)); idx = bars.lastIndex }
+            }
+            orig = bars[idx]
+        },
+        onDrag = { change, _ ->
+            change.consume()
+            if (idx in bars.indices) {
+                val x = nx(change.position.x)
+                val y = ny(change.position.y)
+                bars[idx] = when (mode) {
+                    0 -> Bar.of(sx, sy, x, y)
+                    1 -> orig.moved(x - sx, y - sy)
+                    else -> Bar.of(orig.l, orig.t, x, y)
+                }
+            }
+        },
+        onDragEnd = { end() },
+        onDragCancel = { end() },
+    )
 }
 
 @Composable
