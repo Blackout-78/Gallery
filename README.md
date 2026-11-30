@@ -21,7 +21,7 @@ These are design previews. The finished app follows this look.
 - Videos from the **Camera** folder only
 - **Remove hidden info**: location, phone model, serial numbers, owner name and notes. One photo, a selection, Select all or a whole album.
 - **Sharing** always sends cleaned copies
-- **Editor**: crop, rotate, light, color, filters. Saves a cleaned copy.
+- **Editor**: crop, rotate, light, color, filters. Saves a cleaned copy. Pinch to zoom in and out (1x to 6x) for precise cropping and redacting.
 - **Redact** (in the editor): draw black bars over private details. Replace burns the bars into the pixels and overwrites the original (asks first, no copy kept).
 - **Trash** keeps deleted items 1–30 days (your pick)
 

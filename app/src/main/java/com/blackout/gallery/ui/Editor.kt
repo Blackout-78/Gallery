@@ -11,6 +11,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -65,8 +71,11 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -140,6 +149,8 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit) {
     var saving by remember { mutableStateOf(false) }
     val bars = remember { mutableStateListOf<Bar>() }
     var confirm by remember { mutableStateOf(false) }
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var pan by remember { mutableStateOf(Offset.Zero) }
 
     val shown = remember(source, quarter) { source?.let { rotate(it, quarter) } }
     val matrix = colorMatrix(bright, contrast, saturation, look)
@@ -212,11 +223,36 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit) {
 
         // The picture, with the crop frame on top.
         var box by remember { mutableStateOf(IntSize.Zero) }
-        Box(Modifier.weight(1f).fillMaxWidth().padding(20.dp).onSizeChanged { box = it }, contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.weight(1f).fillMaxWidth().padding(20.dp).onSizeChanged { box = it }.pointerInput(tool) {
+                // Two fingers zoom and pan. One finger pans only while zoomed and not drawing or cropping.
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val two = event.changes.count { it.pressed } > 1
+                        if (two || (zoom > 1f && tool != Tool.Crop && tool != Tool.Redact)) {
+                            val old = zoom
+                            zoom = (zoom * event.calculateZoom()).coerceIn(1f, 6f)
+                            val c = event.calculateCentroid(useCurrent = false)
+                            val mid = Offset(size.width / 2f, size.height / 2f)
+                            // Keep the spot between your fingers where it is, then clamp so the photo stays on screen.
+                            val moved = if (c.isSpecified) (c - mid) - (c - mid - pan) * (zoom / old) else pan
+                            val next = moved + event.calculatePan()
+                            val mx = size.width * (zoom - 1f) / 2f
+                            val my = size.height * (zoom - 1f) / 2f
+                            pan = if (zoom > 1f) Offset(next.x.coerceIn(-mx, mx), next.y.coerceIn(-my, my)) else Offset.Zero
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            },
+            contentAlignment = Alignment.Center,
+        ) {
             val bmp = shown
             if (bmp == null) {
                 Text("Opening…", color = C.Sub)
-            } else {
+            } else Box(Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y }) {
                 Image(
                     bmp.asImageBitmap(), null, contentScale = ContentScale.Fit,
                     colorFilter = ColorFilter.colorMatrix(ColorMatrix(matrix)),
@@ -228,14 +264,14 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit) {
                 val grab = with(LocalDensity.current) { 40.dp.toPx() }
                 DrawCanvas(
                     Modifier.fillMaxSize().pointerInput(tool, img, origin) {
-                        if (tool == Tool.Redact) { redactDrag(bars, img, origin); return@pointerInput }
+                        if (tool == Tool.Redact) { redactDrag(bars, img, origin) { zoom }; return@pointerInput }
                         if (tool != Tool.Crop) return@pointerInput
                         var handle = -1 // 0..3 corners, 4 = move the whole frame
                         detectDragGestures(
                             onDragStart = { p ->
                                 val r = Rect(origin.x + crop.left * img.width, origin.y + crop.top * img.height, origin.x + crop.right * img.width, origin.y + crop.bottom * img.height)
                                 val corners = listOf(r.topLeft, r.topRight, r.bottomLeft, r.bottomRight)
-                                handle = corners.indexOfFirst { abs(it.x - p.x) < grab && abs(it.y - p.y) < grab }
+                                handle = corners.indexOfFirst { abs(it.x - p.x) < grab / zoom && abs(it.y - p.y) < grab / zoom }
                                 if (handle < 0 && r.contains(p)) handle = 4
                             },
                             onDrag = { change, d ->
@@ -259,13 +295,13 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit) {
                     },
                 ) {
                     val r = Rect(origin.x + crop.left * img.width, origin.y + crop.top * img.height, origin.x + crop.right * img.width, origin.y + crop.bottom * img.height)
-                    val grip = 10.dp.toPx()
+                    val grip = 10.dp.toPx() / zoom
                     bars.forEach {
                         val tl = Offset(origin.x + it.l * img.width, origin.y + it.t * img.height)
                         val sz = Size((it.r - it.l) * img.width, (it.b - it.t) * img.height)
                         drawRect(Color.Black, tl, sz)
                         if (tool == Tool.Redact) {
-                            drawRect(Color(0x99FFFFFF), tl, sz, style = Stroke(1.dp.toPx()))
+                            drawRect(Color(0x99FFFFFF), tl, sz, style = Stroke(1.dp.toPx() / zoom))
                             drawRect(Color.White, Offset(tl.x + sz.width - grip / 2, tl.y + sz.height - grip / 2), Size(grip, grip))
                         }
                     }
@@ -274,9 +310,9 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit) {
                     drawRect(dim, Offset(origin.x, r.bottom), Size(img.width, origin.y + img.height - r.bottom))
                     drawRect(dim, Offset(origin.x, r.top), Size(r.left - origin.x, r.height))
                     drawRect(dim, Offset(r.right, r.top), Size(origin.x + img.width - r.right, r.height))
-                    drawRect(Color.White, r.topLeft, r.size, style = Stroke(2.dp.toPx()))
+                    drawRect(Color.White, r.topLeft, r.size, style = Stroke(2.dp.toPx() / zoom))
                     if (tool == Tool.Crop) {
-                        val k = 18.dp.toPx(); val w = 4.dp.toPx()
+                        val k = 18.dp.toPx() / zoom; val w = 4.dp.toPx() / zoom
                         listOf(r.topLeft to Offset(1f, 1f), r.topRight to Offset(-1f, 1f), r.bottomLeft to Offset(1f, -1f), r.bottomRight to Offset(-1f, -1f)).forEach { (p, dir) ->
                             drawLine(Color.White, p, Offset(p.x + k * dir.x, p.y), w)
                             drawLine(Color.White, p, Offset(p.x, p.y + k * dir.y), w)
@@ -370,8 +406,8 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit) {
 }
 
 /** Draw, move (drag inside a bar) or resize (drag its corner) black bars. Positions are shares of the photo. */
-private suspend fun PointerInputScope.redactDrag(bars: SnapshotStateList<Bar>, img: Size, origin: Offset) {
-    val handle = 28.dp.toPx()
+private suspend fun PointerInputScope.redactDrag(bars: SnapshotStateList<Bar>, img: Size, origin: Offset, zoom: () -> Float) {
+    val handleBase = 28.dp.toPx()
     var mode = 0 // 0 new bar, 1 move, 2 resize
     var idx = -1
     var sx = 0f
@@ -386,6 +422,7 @@ private suspend fun PointerInputScope.redactDrag(bars: SnapshotStateList<Bar>, i
     detectDragGestures(
         onDragStart = { p ->
             sx = nx(p.x); sy = ny(p.y)
+            val handle = handleBase / zoom()
             idx = bars.indexOfLast { hypot(origin.x + it.r * img.width - p.x, origin.y + it.b * img.height - p.y) < handle }
             if (idx >= 0) mode = 2 else {
                 idx = bars.indexOfLast { sx in it.l..it.r && sy in it.t..it.b }
