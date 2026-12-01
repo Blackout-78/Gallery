@@ -1,5 +1,7 @@
 # Gallery
 
+![Gallery mockup](https://raw.githubusercontent.com/Blackout-78/Gallery/main/docs/mockups/android.png)
+
 A private photo gallery for Android. Fully offline: no internet permission, nothing collected.
 
 ## Screens
