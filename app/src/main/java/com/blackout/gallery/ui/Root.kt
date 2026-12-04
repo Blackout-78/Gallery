@@ -14,6 +14,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.VerifiedUser
 import kotlinx.coroutines.launch
 import com.blackout.gallery.data.GalleryState
+import com.blackout.gallery.data.OpenOrder
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,6 +37,8 @@ private sealed interface Screen {
     data object TrashView : Screen
     data object FoldersView : Screen
 }
+
+private fun MediaItem.entry() = com.blackout.gallery.data.OpenOrder.Entry(id, albumId, taken)
 
 /** A photo another app asked Gallery to open. */
 object OpenRequest {
@@ -60,20 +63,30 @@ fun GalleryRoot() {
     fun pop() { selection.clear(); stack = stack.dropLast(1) }
     val open: (List<MediaItem>, MediaItem) -> Unit = { list, item -> push(Screen.Viewer(list.map { it.id }, item.id)) }
 
-    // Open a photo sent from Camera or another app. A brand-new photo may need one reload to appear.
+    // Open a photo sent from Camera or another app at once: look up just that one photo
+    // instead of waiting for the whole list. A brand-new photo can take a moment to be listed.
     val wanted = OpenRequest.id
-    var tries by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    androidx.compose.runtime.LaunchedEffect(wanted, GalleryState.items) {
+    androidx.compose.runtime.LaunchedEffect(wanted) {
         val id = wanted ?: return@LaunchedEffect
-        val item = GalleryState.items.firstOrNull { it.id == id }
-        if (item == null) {
-            if (tries++ < 3) GalleryState.refresh(context) else { OpenRequest.id = null; tries = 0 }
-            return@LaunchedEffect
+        var item = GalleryState.items.firstOrNull { it.id == id }
+        var tries = 0
+        while (item == null && tries++ < 10) {
+            item = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { GalleryState.one(context, id) }
+            if (item == null) kotlinx.coroutines.delay(150)
         }
-        OpenRequest.id = null; tries = 0
-        val album = GalleryState.items.filter { it.albumId == item.albumId }.sortedByDescending { it.taken }
+        OpenRequest.id = null
+        val found = item ?: return@LaunchedEffect
+        GalleryState.include(found)
         selection.clear()
-        stack = listOf(Screen.Viewer(album.map { it.id }, item.id))
+        stack = listOf(Screen.Viewer(OpenOrder.ids(found.entry(), GalleryState.items.map { it.entry() }), found.id))
+    }
+    // When the full list arrives, let the opened photo swipe through its album.
+    androidx.compose.runtime.LaunchedEffect(GalleryState.loaded, GalleryState.items) {
+        val top = stack.singleOrNull() as? Screen.Viewer ?: return@LaunchedEffect
+        if (top.ids.size != 1) return@LaunchedEffect
+        val item = GalleryState.items.firstOrNull { it.id == top.start } ?: return@LaunchedEffect
+        val ids = OpenOrder.ids(item.entry(), GalleryState.items.map { it.entry() })
+        if (ids.size > 1) stack = listOf(Screen.Viewer(ids, top.start))
     }
 
     BackHandler(enabled = selection.active || pickedAlbums.isNotEmpty() || stack.isNotEmpty()) {
@@ -120,7 +133,7 @@ fun GalleryRoot() {
                 Box(Modifier.weight(1f).fillMaxWidth()) { AlbumScreen(top.id, selection, ::pop, open) }
                 if (selection.active) SelectBottomBar(selection)
             }
-            is Screen.Viewer -> ViewerScreen(top.ids, top.start, ::pop) { push(Screen.Edit(it)) }
+            is Screen.Viewer -> androidx.compose.runtime.key(top.ids) { ViewerScreen(top.ids, top.start, ::pop) { push(Screen.Edit(it)) } }
             is Screen.Edit -> EditorScreen(top.item, ::pop)
             Screen.TrashView -> Box(Modifier.fillMaxSize().statusBarsPadding()) { TrashScreen(::pop) }
             Screen.FoldersView -> Box(Modifier.fillMaxSize().statusBarsPadding()) { FoldersScreen(::pop) }

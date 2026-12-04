@@ -115,21 +115,37 @@ object GalleryState {
         }
     }
 
-    private fun query(context: Context): List<MediaItem> {
+    /**
+     * One photo or video by its id, straight from the phone's media list: fast, no full scan.
+     * Used when Camera (or another app) opens a photo, so it shows at once.
+     */
+    fun one(context: Context, id: Long): MediaItem? =
+        runCatching { query(context.applicationContext, "_id = ?", arrayOf(id.toString()), skipExcluded = false).firstOrNull() }.getOrNull()
+
+    /** Adds [item] to the list if it isn't there yet (a brand-new photo before the next full reload). */
+    fun include(item: MediaItem) {
+        if (items.none { it.id == item.id }) items = listOf(item) + items
+    }
+
+    private fun query(
+        context: Context,
+        where: String = "(media_type = 1) OR (media_type = 3 AND relative_path LIKE 'DCIM/Camera/%')",
+        args: Array<String>? = null,
+        skipExcluded: Boolean = true,
+    ): List<MediaItem> {
         val out = ArrayList<MediaItem>()
         val columns = arrayOf(
             "_id", "media_type", "_display_name", "mime_type", "bucket_id", "bucket_display_name",
             "relative_path", "datetaken", "date_modified", "_size", "duration",
         )
-        val where = "(media_type = 1) OR (media_type = 3 AND relative_path LIKE 'DCIM/Camera/%')"
         context.contentResolver.query(
-            MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL), columns, where, null, "datetaken DESC",
+            MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL), columns, where, args, "datetaken DESC",
         )?.use { c ->
             while (c.moveToNext()) {
                 val id = c.getLong(0)
                 val video = c.getInt(1) == 3
                 val base = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-                if (Prefs.isExcluded(c.getString(6) ?: "")) continue
+                if (skipExcluded && Prefs.isExcluded(c.getString(6) ?: "")) continue
                 val taken = c.getLong(7).takeIf { it > 0 } ?: (c.getLong(8) * 1000)
                 out += MediaItem(
                     id = id,
