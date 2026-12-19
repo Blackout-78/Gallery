@@ -394,12 +394,15 @@ object Privacy {
         else -> Bitmap.CompressFormat.JPEG
     }
 
+    /** How much to shrink a photo so its long side is at most [maxSide] (1 = leave it alone). */
+    fun scaleFor(w: Int, h: Int, maxSide: Int): Float = min(1f, maxSide.toFloat() / max(w, h))
+
     /** Opens the photo upright, in standard colors, optionally with the sensor noise scrubbed. */
-    fun rebuildBitmap(context: Context, item: MediaItem, scrub: Boolean): Bitmap {
+    fun rebuildBitmap(context: Context, item: MediaItem, scrub: Boolean, maxSide: Int = 8192): Bitmap {
         val source = ImageDecoder.createSource(context.contentResolver, item.uri)
         val bmp = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             val w = info.size.width; val h = info.size.height
-            val scale = min(1f, 8192f / max(w, h))
+            val scale = scaleFor(w, h, maxSide)
             if (scale < 1f) decoder.setTargetSize(max(1, (w * scale).roundToInt()), max(1, (h * scale).roundToInt()))
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             decoder.isMutableRequired = true
@@ -450,7 +453,7 @@ object Privacy {
     }
 
     /** A copy with no hidden info, for sending to another app. Null if it couldn't be cleaned. */
-    fun shareCopy(context: Context, item: MediaItem, maximum: Boolean, scrub: Boolean): File? {
+    fun shareCopy(context: Context, item: MediaItem, maximum: Boolean, scrub: Boolean, maxSide: Int = 8192): File? {
         val dir = File(context.cacheDir, "shared/${System.nanoTime()}").apply { mkdirs() }
         val ext = item.name.substringAfterLast('.', "jpg").lowercase()
         fun name(e: String) = if (maximum) randomName(e) else item.name.substringBeforeLast('.') + "." + e
@@ -462,7 +465,7 @@ object Privacy {
                 // Rebuilt from pixels: nothing from the original file comes along.
                 val png = item.mime.equals("image/png", true)
                 val out = File(dir, name(if (png) "png" else "jpg"))
-                val bmp = rebuildBitmap(context, item, scrub && maximum)
+                val bmp = rebuildBitmap(context, item, scrub && maximum, maxSide)
                 out.outputStream().use { bmp.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 95, it) }
                 bmp.recycle()
                 out

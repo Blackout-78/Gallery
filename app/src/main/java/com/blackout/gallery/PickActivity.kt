@@ -9,7 +9,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Text
@@ -40,6 +45,7 @@ import kotlinx.coroutines.withContext
  */
 class PickActivity : ComponentActivity() {
     private var busy = false
+    private val working = androidx.compose.runtime.mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -67,6 +73,15 @@ class PickActivity : ComponentActivity() {
                         else -> MediaGrid(list, true, selection, { deliver(listOf(it)) }, androidx.compose.ui.unit.Dp(16f))
                     }
                 }
+                if (working.value) {
+                    // Shown while the clean copy is made, so a tap never looks ignored.
+                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(color = C.Accent)
+                            Text("Preparing…", color = Color.White, modifier = Modifier.padding(top = 12.dp))
+                        }
+                    }
+                }
             }
         }
     }
@@ -74,11 +89,18 @@ class PickActivity : ComponentActivity() {
     private fun deliver(items: List<MediaItem>) {
         if (busy || items.isEmpty()) return
         busy = true
+        working.value = true
         lifecycleScope.launch {
-            val files = withContext(Dispatchers.IO) { items.mapNotNull { Privacy.shareCopy(this@PickActivity, it, Prefs.shareMax, Prefs.shareScrub) } }
+            // Communications shrinks pictures to a small size anyway, so a 4096 px copy is plenty and much faster to make.
+            val files = try {
+                withContext(Dispatchers.IO) { items.mapNotNull { Privacy.shareCopy(this@PickActivity, it, Prefs.shareMax, Prefs.shareScrub, PICK_MAX_SIDE) } }
+            } catch (e: Throwable) {
+                emptyList()
+            }
             if (files.isEmpty()) {
-                Toast.makeText(this@PickActivity, "Couldn't make a clean copy", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@PickActivity, "Couldn't make a clean copy", Toast.LENGTH_LONG).show()
                 busy = false
+                working.value = false
                 return@launch
             }
             val uris: List<Uri> = files.map { FileProvider.getUriForFile(this@PickActivity, "$packageName.files", it) }
@@ -89,3 +111,5 @@ class PickActivity : ComponentActivity() {
         }
     }
 }
+
+private const val PICK_MAX_SIDE = 4096
