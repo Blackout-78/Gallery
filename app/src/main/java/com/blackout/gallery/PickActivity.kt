@@ -92,7 +92,7 @@ class PickActivity : ComponentActivity() {
         busy = true
         working.value = true
         lifecycleScope.launch {
-            // Communications shrinks pictures to a small size anyway, so a 4096 px copy is plenty and much faster to make.
+            // Communications shrinks pictures to a small size anyway, so a 1600 px copy is plenty and much faster to make.
             val files = try {
                 withContext(Dispatchers.IO) { items.mapNotNull { Privacy.shareCopy(this@PickActivity, it, Prefs.shareMax, Prefs.shareScrub, PICK_MAX_SIDE) } }
             } catch (e: Throwable) {
@@ -113,4 +113,4 @@ class PickActivity : ComponentActivity() {
     }
 }
 
-private const val PICK_MAX_SIDE = 4096
+private const val PICK_MAX_SIDE = 1600
