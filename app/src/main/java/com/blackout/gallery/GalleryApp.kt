@@ -30,12 +30,16 @@ class GalleryApp : Application(), ImageLoaderFactory {
         appScope.launch(Dispatchers.IO) { com.blackout.gallery.data.Privacy.sweepLeftovers(this@GalleryApp) }
         appScope.launch { Trash.purge(this@GalleryApp) }
         com.blackout.gallery.data.AutoScan.watchWhileVisible(this)
+        com.blackout.gallery.data.AutoClean.runSoon(this)
         // Reload when photos are added or removed by the camera or another app.
         val handler = Handler(Looper.getMainLooper())
         contentResolver.registerContentObserver(
             MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL), true,
             object : ContentObserver(handler) {
-                override fun onChange(selfChange: Boolean) = GalleryState.refreshSoon(this@GalleryApp)
+                override fun onChange(selfChange: Boolean) {
+                    GalleryState.refreshSoon(this@GalleryApp)
+                    com.blackout.gallery.data.AutoClean.runSoon(this@GalleryApp)
+                }
             },
         )
     }

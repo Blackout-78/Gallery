@@ -95,6 +95,17 @@ fun SettingsScreen(bottom: Dp, onFolders: () -> Unit = {}) {
                         context.startActivity(Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA, Uri.parse("package:${context.packageName}")))
                     },
                 ) { Text(if (noAsking) "On" else "Off", color = C.Sub, fontSize = 14.sp) }
+                SettingRow(
+                    "Clean new photos automatically",
+                    if (noAsking) "Photos that arrive from now on lose hidden info by themselves. Photos already here are not touched"
+                    else "Needs \"Allow changes without asking\" turned on first",
+                ) {
+                    Switch(
+                        checked = Prefs.autoClean,
+                        onCheckedChange = { if (it) com.blackout.gallery.data.AutoClean.turnOn(context) else Prefs.autoClean = false },
+                        colors = switchColors(),
+                    )
+                }
             }
             Text("Hidden info means location, phone model and serial numbers, owner name, notes and extra data blocks. Photos don't store IP addresses. Nothing can remove what's visible in the picture itself, like faces or street signs.",
                 color = C.Sub, fontSize = 12.sp, modifier = Modifier.padding(vertical = 10.dp))

@@ -20,6 +20,7 @@ object Prefs {
     private val _trashDays = mutableIntStateOf(30)
     private val _dupAfterClean = mutableStateOf(true)
     private val _autoScan = mutableStateOf(true)
+    private val _autoClean = mutableStateOf(false)
     private val _excluded = mutableStateOf(emptySet<String>())
     private val _cleanOnEdit = mutableStateOf(true)
     private val _iconStyle = mutableStateOf("A")
@@ -40,6 +41,7 @@ object Prefs {
         _trashDays.intValue = sp.getInt("trashDays", 30)
         _dupAfterClean.value = sp.getBoolean("dupAfterClean", true)
         _autoScan.value = sp.getBoolean("autoScan", true)
+        _autoClean.value = sp.getBoolean("autoClean", false)
         _excluded.value = sp.getStringSet("excludedFolders", emptySet())!!.toSet()
         _cleanOnEdit.value = sp.getBoolean("cleanOnEdit", true)
         _iconStyle.value = sp.getString("iconStyle", "A") ?: "A"
@@ -68,6 +70,14 @@ object Prefs {
     var sort: Sort
         get() = _sort.value
         set(v) { _sort.value = v; sp.edit().putString("sort", v.name).apply() }
+    /** Cleans photos that arrive after this was turned on (see AutoClean). Off until you turn it on. */
+    var autoClean: Boolean
+        get() = _autoClean.value
+        set(v) { _autoClean.value = v; sp.edit().putBoolean("autoClean", v).apply() }
+    /** The newest photo id that was there when it was turned on, or last tried since. */
+    var autoCleanMark: Long
+        get() = sp.getLong("autoCleanMark", 0L)
+        set(v) { sp.edit().putLong("autoCleanMark", v).apply() }
     /** Finds photos Android hasn't listed yet (transfers, downloads, new folders). */
     var autoScan: Boolean
         get() = _autoScan.value
