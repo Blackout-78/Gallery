@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 #include "gpu.h"
+#include "clean.h"
 #include "tiler.h"
 
 // ncnn's shader compiler (glslang) was built with a newer C++ library than the NDK ships.
@@ -28,7 +29,7 @@ static bool open_model(ncnn::Net& net, AAssetManager* am, const std::string& nam
 // Returns 0 done, 1 stopped, -1 failed, -2 bad picture, -3 model missing.
 extern "C" JNIEXPORT jint JNICALL
 Java_com_blackout_gallery_enhance_Upscaler_nativeRun(JNIEnv* env, jobject, jobject assets, jstring model,
-                                                    jobject src, jobject dst, jint scale, jboolean tryGpu, jobject progress) {
+                                                    jobject src, jobject dst, jint scale, jint cleanLevel, jboolean tryGpu, jobject progress) {
     AndroidBitmapInfo si, di;
     if (AndroidBitmap_getInfo(env, src, &si) < 0 || AndroidBitmap_getInfo(env, dst, &di) < 0) return -2;
     if (si.format != ANDROID_BITMAP_FORMAT_RGBA_8888 || di.format != ANDROID_BITMAP_FORMAT_RGBA_8888) return -2;
@@ -51,6 +52,8 @@ Java_com_blackout_gallery_enhance_Upscaler_nativeRun(JNIEnv* env, jobject, jobje
     void *sp = nullptr, *dp = nullptr;
     if (AndroidBitmap_lockPixels(env, src, &sp) < 0) return -2;
     if (AndroidBitmap_lockPixels(env, dst, &dp) < 0) { AndroidBitmap_unlockPixels(env, src); return -2; }
+
+    clean::apply((uint8_t*)sp, si.width, si.height, si.stride, cleanLevel);   // src is the app's own copy
 
     bool gpu = false;
     if (tryGpu) { ncnn::create_gpu_instance(); gpu = ncnn::get_gpu_count() > 0; }

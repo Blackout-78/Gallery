@@ -19,16 +19,16 @@ object Upscaler {
     /** The native code calls this after every tile. Return false to stop. */
     fun interface Progress { fun step(done: Int, total: Int): Boolean }
 
-    private external fun nativeRun(assets: AssetManager, model: String, src: Bitmap, dst: Bitmap, scale: Int, tryGpu: Boolean, progress: Progress): Int
+    private external fun nativeRun(assets: AssetManager, model: String, src: Bitmap, dst: Bitmap, scale: Int, clean: Int, tryGpu: Boolean, progress: Progress): Int
 
-    /** The sharper picture, or null if the work was stopped. [scale] is 2 or 4. */
-    suspend fun run(context: Context, source: Bitmap, scale: Int, art: Boolean, onProgress: (Float) -> Unit): Bitmap? =
+    /** The sharper picture, or null if the work was stopped. [scale] is 2 or 4. [clean] is 0 off, 1 light, 2 strong. */
+    suspend fun run(context: Context, source: Bitmap, scale: Int, art: Boolean, clean: Int, onProgress: (Float) -> Unit): Bitmap? =
         withContext(Dispatchers.Default) {
             val job = coroutineContext[Job]!!
             val src = source.copy(Bitmap.Config.ARGB_8888, false)
             val out = Bitmap.createBitmap(src.width * scale, src.height * scale, Bitmap.Config.ARGB_8888)
             val code = try {
-                nativeRun(context.assets, if (art) "enhance/art" else "enhance/photo", src, out, scale, true) { done, total ->
+                nativeRun(context.assets, if (art) "enhance/art" else "enhance/photo", src, out, scale, clean, true) { done, total ->
                     onProgress(if (total == 0) 0f else done.toFloat() / total)
                     job.isActive
                 }

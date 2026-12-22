@@ -73,6 +73,7 @@ fun EnhanceScreen(item: MediaItem, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     var scale by remember { mutableIntStateOf(2) }
     var art by remember { mutableStateOf(false) }
+    var clean by remember { mutableIntStateOf(1) }
     var message by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var split by remember { mutableFloatStateOf(0.5f) }
@@ -126,7 +127,7 @@ fun EnhanceScreen(item: MediaItem, onClose: () -> Unit) {
         val problem = EnhanceLimits.problem(size.first, size.second, scale)
         if (problem != null) { message = problem; return }
         EnhanceJob.clear()
-        EnhanceJob.start(context, item, scale, art)
+        EnhanceJob.start(context, item, scale, art, clean)
     }
 
     Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding()) {
@@ -193,6 +194,14 @@ fun EnhanceScreen(item: MediaItem, onClose: () -> Unit) {
                 Choice("Photo", !art, Modifier.weight(1f)) { art = false }
                 Spacer(Modifier.width(8.dp))
                 Choice("Art", art, Modifier.weight(1f)) { art = true }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Clean", color = C.Sub, fontSize = 13.sp, modifier = Modifier.width(56.dp))
+                Choice("Off", clean == 0, Modifier.weight(1f)) { clean = 0 }
+                Spacer(Modifier.width(8.dp))
+                Choice("Light", clean == 1, Modifier.weight(1f)) { clean = 1 }
+                Spacer(Modifier.width(8.dp))
+                Choice("Strong", clean == 2, Modifier.weight(1f)) { clean = 2 }
             }
             Box(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (working != null) C.Line else C.Accent)

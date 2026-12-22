@@ -44,7 +44,7 @@ object EnhanceJob {
         if (o.outWidth > 0 && o.outHeight > 0) o.outWidth to o.outHeight else null
     }.getOrNull()
 
-    fun start(context: Context, item: MediaItem, scale: Int, art: Boolean) {
+    fun start(context: Context, item: MediaItem, scale: Int, art: Boolean, clean: Int) {
         if (status is Status.Working) return
         val app = context.applicationContext
         status = Status.Working(item.id, 0f)
@@ -52,7 +52,7 @@ object EnhanceJob {
             val result = runCatching {
                 val source = withContext(Dispatchers.IO) { Privacy.decode(app, item.uri, 8192) }
                 try {
-                    Upscaler.run(app, source, scale, art) { p -> status = Status.Working(item.id, p) }
+                    Upscaler.run(app, source, scale, art, clean) { p -> status = Status.Working(item.id, p) }
                 } finally {
                     source.recycle()
                 }
