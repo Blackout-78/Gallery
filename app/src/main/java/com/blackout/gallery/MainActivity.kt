@@ -42,6 +42,9 @@ import com.blackout.gallery.ui.C
 import com.blackout.gallery.ui.GalleryRoot
 import com.blackout.gallery.ui.GalleryTheme
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private var waiting: CompletableDeferred<Boolean>? = null
@@ -81,6 +84,22 @@ class MainActivity : ComponentActivity() {
             runCatching { android.content.ContentUris.parseId(u) }.getOrNull()?.takeIf { it > 0 }
                 ?.let { com.blackout.gallery.ui.OpenRequest.id = it }
             intent.action = null
+        }
+        // A picture shared, or opened by a file address, from File Manager or another app: copy it in if needed, then show it.
+        val other = intent?.let { i ->
+            when (i.action) {
+                Intent.ACTION_VIEW -> i.data
+                Intent.ACTION_SEND -> androidx.core.content.IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java)
+                else -> null
+            }
+        }
+        if (other != null && intent != null) {
+            intent.action = null
+            val app = applicationContext
+            GalleryApp.appScope.launch {
+                val id = withContext(Dispatchers.IO) { com.blackout.gallery.data.Received.idFor(app, other) }
+                if (id != null) com.blackout.gallery.ui.OpenRequest.id = id
+            }
         }
         if (intent?.getBooleanExtra(com.blackout.gallery.data.Notice.EXTRA_SHOW, false) == true) com.blackout.gallery.ui.CleanUi.hidden = false
     }

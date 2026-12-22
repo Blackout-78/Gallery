@@ -33,3 +33,4 @@ fi
 
 printf "What's new:\n%s\n" "$notes"
 printf "\nMockup:\n![Gallery mockup](https://raw.githubusercontent.com/%s/main/docs/mockups/android.png)\n" "${GITHUB_REPOSITORY:-Blackout-78/Gallery}"
+printf "\nPhotos open straight in Gallery (File Manager shows photo thumbnails):\n![Photo open mockup](https://raw.githubusercontent.com/%s/main/docs/mockups/photo-open.png)\n" "${GITHUB_REPOSITORY:-Blackout-78/Gallery}"
