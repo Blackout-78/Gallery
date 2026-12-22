@@ -7,8 +7,6 @@ plugins {
 android {
     namespace = "com.blackout.gallery"
     compileSdk = 35
-    // The ncnn library was built with a newer C++ runtime than the default NDK has.
-    ndkVersion = "28.2.13676358"
 
     defaultConfig {
         applicationId = "com.blackout.gallery"

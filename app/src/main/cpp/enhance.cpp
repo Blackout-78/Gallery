@@ -8,6 +8,17 @@
 #include "gpu.h"
 #include "tiler.h"
 
+// ncnn's shader compiler (glslang) was built with a newer C++ library than the NDK ships.
+// It needs this one small hashing function, which the older library lacks. Any consistent hash works.
+namespace std { inline namespace __ndk1 {
+size_t __hash_memory(const void* data, size_t size) noexcept {
+    const unsigned char* p = static_cast<const unsigned char*>(data);
+    size_t h = 1469598103934665603ULL;
+    for (size_t i = 0; i < size; i++) { h ^= p[i]; h *= 1099511628211ULL; }
+    return h;
+}
+} }
+
 static bool open_model(ncnn::Net& net, AAssetManager* am, const std::string& name, bool gpu) {
     net.opt.use_vulkan_compute = gpu;
     if (gpu) net.set_vulkan_device(0);
