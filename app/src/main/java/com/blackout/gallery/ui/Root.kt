@@ -36,6 +36,7 @@ private sealed interface Screen {
     data class Viewer(val ids: List<Long>, val start: Long) : Screen
     data class AlbumView(val id: Long) : Screen
     data class Edit(val item: MediaItem) : Screen
+    data class Enhance(val item: MediaItem) : Screen
     data object TrashView : Screen
     data object FoldersView : Screen
 }
@@ -152,8 +153,9 @@ fun GalleryRoot() {
                 Box(Modifier.weight(1f).fillMaxWidth()) { AlbumScreen(top.id, selection, ::pop, open) }
                 if (selection.active) SelectBottomBar(selection)
             }
-            is Screen.Viewer -> androidx.compose.runtime.key(top.ids) { ViewerScreen(top.ids, top.start, ::pop) { push(Screen.Edit(it)) } }
-            is Screen.Edit -> EditorScreen(top.item, ::pop)
+            is Screen.Viewer -> androidx.compose.runtime.key(top.ids) { ViewerScreen(top.ids, top.start, ::pop, { push(Screen.Enhance(it)) }) { push(Screen.Edit(it)) } }
+            is Screen.Edit -> EditorScreen(top.item, ::pop) { push(Screen.Enhance(it)) }
+            is Screen.Enhance -> EnhanceScreen(top.item, ::pop)
             Screen.TrashView -> Box(Modifier.fillMaxSize().statusBarsPadding()) { TrashScreen(::pop) }
             Screen.FoldersView -> Box(Modifier.fillMaxSize().statusBarsPadding()) { FoldersScreen(::pop) }
         }

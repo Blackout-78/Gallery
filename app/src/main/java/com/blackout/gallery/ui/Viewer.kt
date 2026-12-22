@@ -89,7 +89,7 @@ import java.time.ZoneId
 
 /** Full-screen view: swipe between photos, pinch or double-tap to zoom, hidden info below. */
 @Composable
-fun ViewerScreen(ids: List<Long>, startId: Long, onBack: () -> Unit, onEdit: (MediaItem) -> Unit) {
+fun ViewerScreen(ids: List<Long>, startId: Long, onBack: () -> Unit, onEnhance: (MediaItem) -> Unit, onEdit: (MediaItem) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val byId = GalleryState.items.associateBy { it.id }
@@ -121,6 +121,7 @@ fun ViewerScreen(ids: List<Long>, startId: Long, onBack: () -> Unit, onEdit: (Me
             Box {
                 IconButton(onClick = { more = true }) { Icon(Icons.Filled.MoreVert, "More", tint = C.Text) }
                 DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                    if (!item.isVideo) DropdownMenuItem(text = { Text("Enhance", color = C.Text) }, onClick = { more = false; onEnhance(item) })
                     DropdownMenuItem(text = { Text("Add to home screen", color = C.Text) }, onClick = { more = false; Shortcuts.pinPhoto(context, item) })
                 }
             }

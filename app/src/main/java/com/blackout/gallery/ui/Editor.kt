@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Crop
+import androidx.compose.material.icons.outlined.HighQuality
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Square
@@ -133,7 +134,7 @@ private fun rotate(src: Bitmap, quarter: Int): Bitmap {
 
 /** Edit a copy of the photo. The original is never changed, except when Redact is used: then the redacted photo replaces it. */
 @Composable
-fun EditorScreen(item: MediaItem, onClose: () -> Unit) {
+fun EditorScreen(item: MediaItem, onClose: () -> Unit, onEnhance: (MediaItem) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val source by produceState<Bitmap?>(null, item.id) {
@@ -377,7 +378,7 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit) {
             Tool.entries.forEach { t ->
                 val on = t == tool
                 Column(
-                    Modifier.widthIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).clickable { tool = t }.padding(6.dp),
+                    Modifier.widthIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable { tool = t }.padding(4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(
@@ -390,6 +391,14 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit) {
                     Spacer(Modifier.height(4.dp))
                     Text(t.label, color = if (on) C.Accent else C.Text, fontSize = 12.sp)
                 }
+            }
+            Column(
+                Modifier.widthIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable { onEnhance(item) }.padding(4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(Icons.Outlined.HighQuality, null, tint = C.Text)
+                Spacer(Modifier.height(4.dp))
+                Text("Enhance", color = C.Text, fontSize = 12.sp)
             }
         }
     }

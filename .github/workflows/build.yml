@@ -51,6 +51,15 @@ jobs:
           echo "SIGNING_STORE_PASSWORD=$PW" >> "$GITHUB_ENV"
           echo "SIGNING_KEY_ALIAS=$(printf '%s' "${{ secrets.KEY_ALIAS }}" | tr -d ' \r\n\t')" >> "$GITHUB_ENV"
 
+      - name: Get the ncnn library (for Enhance)
+        run: |
+          # Fixed version, checked against a fixed hash, so nothing else can slip in.
+          curl -fsSL -o "$RUNNER_TEMP/ncnn.zip" https://github.com/Tencent/ncnn/releases/download/20261020/ncnn-20261020-android-vulkan.zip
+          echo "6e0c5f9b397faf32b923de2ef6210af9bf375851869dceff06a8005331981086  $RUNNER_TEMP/ncnn.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/ncnn.zip" 'ncnn-20261020-android-vulkan/arm64-v8a/*' -d "$RUNNER_TEMP/ncnn"
+          mkdir -p app/src/main/cpp/ncnn
+          mv "$RUNNER_TEMP/ncnn/ncnn-20261020-android-vulkan/arm64-v8a" app/src/main/cpp/ncnn/arm64-v8a
+
       - name: Build the APK
         run: |
           chmod +x gradlew

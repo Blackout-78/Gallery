@@ -20,3 +20,4 @@
 KEYSTORE_*.txt
 github-secrets*.txt
 keystore.properties
+/app/src/main/cpp/ncnn/
