@@ -85,6 +85,11 @@ class MainActivity : ComponentActivity() {
                 ?.let { com.blackout.gallery.ui.OpenRequest.id = it }
             intent.action = null
         }
+        // A home-screen album shortcut: open that album.
+        if (intent != null) {
+            com.blackout.gallery.data.Shortcuts.albumToOpen(intent.action, intent.getLongExtra(com.blackout.gallery.data.Shortcuts.EXTRA_ALBUM, 0L), intent.hasExtra(com.blackout.gallery.data.Shortcuts.EXTRA_ALBUM))
+                ?.let { com.blackout.gallery.ui.OpenAlbumRequest.id = it; intent.action = null }
+        }
         // A picture shared, or opened by a file address, from File Manager or another app: copy it in if needed, then show it.
         val other = intent?.let { i ->
             when (i.action) {

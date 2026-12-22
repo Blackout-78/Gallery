@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddToHomeScreen
 import androidx.compose.material.icons.outlined.BlurOn
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
@@ -29,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.blackout.gallery.data.MediaItem
 import com.blackout.gallery.data.Prefs
+import com.blackout.gallery.data.Shortcuts
 
 private sealed interface Screen {
     data class Viewer(val ids: List<Long>, val start: Long) : Screen
@@ -42,6 +44,11 @@ private fun MediaItem.entry() = com.blackout.gallery.data.OpenOrder.Entry(id, al
 
 /** A photo another app asked Gallery to open. */
 object OpenRequest {
+    var id by mutableStateOf<Long?>(null)
+}
+
+/** An album a home-screen shortcut asked Gallery to open. */
+object OpenAlbumRequest {
     var id by mutableStateOf<Long?>(null)
 }
 
@@ -79,6 +86,14 @@ fun GalleryRoot() {
         GalleryState.include(found)
         selection.clear()
         stack = listOf(Screen.Viewer(OpenOrder.ids(found.entry(), GalleryState.items.map { it.entry() }), found.id))
+    }
+    // A home-screen album shortcut: go straight into that album.
+    val wantedAlbum = OpenAlbumRequest.id
+    androidx.compose.runtime.LaunchedEffect(wantedAlbum) {
+        val id = wantedAlbum ?: return@LaunchedEffect
+        OpenAlbumRequest.id = null
+        selection.clear()
+        stack = listOf(Screen.AlbumView(id))
     }
     // When the full list arrives, let the opened photo swipe through its album.
     androidx.compose.runtime.LaunchedEffect(GalleryState.loaded, GalleryState.items) {
@@ -122,6 +137,10 @@ fun GalleryRoot() {
                         }
                         BarAction(Icons.Outlined.BlurOn, if (pickedAlbums.all { Prefs.isBlurred(it) }) "Unblur" else "Blur") {
                             Prefs.toggleBlur(pickedAlbums); pickedAlbums = emptySet()
+                        }
+                        if (pickedAlbums.size == 1) BarAction(Icons.Outlined.AddToHomeScreen, "Home screen") {
+                            GalleryState.albums.firstOrNull { it.id == pickedAlbums.first() }?.let { Shortcuts.pinAlbum(context, it) }
+                            pickedAlbums = emptySet()
                         }
                         BarAction(Icons.Outlined.CreateNewFolder, "Move") { moveAlbums = true }
                         BarAction(Icons.Outlined.Delete, "Delete", tint = C.Danger) { askDeleteAlbums = true }

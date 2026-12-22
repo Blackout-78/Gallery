@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
@@ -45,6 +46,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -75,6 +78,7 @@ import coil.request.ImageRequest
 import com.blackout.gallery.data.GalleryState
 import com.blackout.gallery.data.MediaItem
 import com.blackout.gallery.data.Prefs
+import com.blackout.gallery.data.Shortcuts
 import com.blackout.gallery.data.Privacy
 import com.blackout.gallery.data.TIME
 import kotlinx.coroutines.Dispatchers
@@ -113,6 +117,13 @@ fun ViewerScreen(ids: List<Long>, startId: Long, onBack: () -> Unit, onEdit: (Me
             if (!item.isVideo) IconButton(onClick = { onEdit(item) }) { Icon(Icons.Outlined.Edit, "Edit", tint = C.Text) }
             IconButton(onClick = { scope.launch { Actions.share(context, listOf(item)) } }) { Icon(Icons.Outlined.Share, "Share", tint = C.Text) }
             IconButton(onClick = { scope.launch { Actions.delete(context, listOf(item)) } }) { Icon(Icons.Outlined.Delete, "Delete", tint = C.Text) }
+            var more by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { more = true }) { Icon(Icons.Filled.MoreVert, "More", tint = C.Text) }
+                DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                    DropdownMenuItem(text = { Text("Add to home screen", color = C.Text) }, onClick = { more = false; Shortcuts.pinPhoto(context, item) })
+                }
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             HorizontalPager(state = pager, key = { list[it].id }, userScrollEnabled = !zoomed, modifier = Modifier.fillMaxSize()) { page ->
