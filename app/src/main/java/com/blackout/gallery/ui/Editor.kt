@@ -31,11 +31,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material.icons.outlined.HighQuality
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Square
@@ -93,18 +96,20 @@ import com.blackout.gallery.data.Prefs
 import com.blackout.gallery.data.Privacy
 import com.blackout.gallery.data.Redact
 import kotlinx.coroutines.Dispatchers
+import android.net.Uri
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private enum class Tool(val label: String) { Crop("Crop"), Rotate("Rotate"), Light("Light"), Color("Color"), Filters("Filters"), Redact("Redact") }
-private enum class Look(val label: String) { None("None"), Mono("Mono"), Warm("Warm"), Cool("Cool"), Fade("Fade") }
+private enum class Tool(val label: String) { Crop("Crop"), Rotate("Rotate"), Light("Light"), Color("Color"), Filters("Filters"), Layers("Layers"), Redact("Redact") }
+enum class Look(val label: String) { None("None"), Mono("Mono"), Warm("Warm"), Cool("Cool"), Fade("Fade") }
 
 /** One 4×5 color matrix for brightness, contrast, saturation and the filter. Same numbers for preview and saving. */
-private fun colorMatrix(bright: Float, contrast: Float, saturation: Float, look: Look): FloatArray {
+fun colorMatrix(bright: Float, contrast: Float, saturation: Float, look: Look): FloatArray {
     var c = contrast; var b = bright
     var s = saturation
     var gain = floatArrayOf(1f, 1f, 1f)
@@ -137,16 +142,28 @@ private fun rotate(src: Bitmap, quarter: Int): Bitmap {
 fun EditorScreen(item: MediaItem, onClose: () -> Unit, onEnhance: (MediaItem) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // A saved copy that has layers opens on its original photo, with the layers changeable.
+    val project = remember(item.id) { LayerStore.load(context, item.name) }
+    val srcUri = remember(project) { project?.original?.let { Uri.parse(it) } ?: item.uri }
+    val layers = remember { mutableStateListOf<Layer>().apply { project?.let { addAll(it.layers) } } }
+    var sel by remember { mutableIntStateOf(if (layers.isEmpty()) -1 else layers.lastIndex) }
+    var tick by remember { mutableIntStateOf(0) }
+    var hide by remember { mutableStateOf(true) }
+    var brush by remember { mutableFloatStateOf(0.05f) }
+    var brushPos by remember { mutableStateOf<Offset?>(null) }
     val source by produceState<Bitmap?>(null, item.id) {
-        value = withContext(Dispatchers.IO) { runCatching { Privacy.decode(context, item.uri, 2048) }.getOrNull() }
+        value = withContext(Dispatchers.IO) {
+            runCatching { Privacy.decode(context, srcUri, 2048) }.getOrNull()
+                ?: runCatching { Privacy.decode(context, item.uri, 2048) }.getOrNull().also { layers.clear(); sel = -1 }
+        }
     }
     var tool by remember { mutableStateOf(Tool.Crop) }
-    var quarter by remember { mutableIntStateOf(0) }
-    var crop by remember { mutableStateOf(Rect(0f, 0f, 1f, 1f)) }
-    var bright by remember { mutableFloatStateOf(0f) }
-    var contrast by remember { mutableFloatStateOf(1f) }
-    var saturation by remember { mutableFloatStateOf(1f) }
-    var look by remember { mutableStateOf(Look.None) }
+    var quarter by remember { mutableIntStateOf(project?.quarter ?: 0) }
+    var crop by remember { mutableStateOf(project?.crop?.let { Rect(it[0], it[1], it[2], it[3]) } ?: Rect(0f, 0f, 1f, 1f)) }
+    var bright by remember { mutableFloatStateOf(project?.bright ?: 0f) }
+    var contrast by remember { mutableFloatStateOf(project?.contrast ?: 1f) }
+    var saturation by remember { mutableFloatStateOf(project?.sat ?: 1f) }
+    var look by remember { mutableStateOf(project?.look ?: Look.None) }
     var saving by remember { mutableStateOf(false) }
     val bars = remember { mutableStateListOf<Bar>() }
     var confirm by remember { mutableStateOf(false) }
@@ -156,15 +173,39 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit, onEnhance: (MediaItem) ->
     val shown = remember(source, quarter) { source?.let { rotate(it, quarter) } }
     val matrix = colorMatrix(bright, contrast, saturation, look)
 
+    fun freshMask(q: Int): Bitmap {
+        val s = source!!
+        return if (q % 2 == 1) newMask(s.height, s.width) else newMask(s.width, s.height)
+    }
+    fun setLayer(i: Int, l: Layer) { layers[i] = l; tick++ }
+    // With layers, the preview is built the same way as the saved picture (at a smaller size so sliders stay quick).
+    val preview by produceState<Bitmap?>(null, shown, tick, bright, contrast, saturation, look, layers.size) {
+        val lay = layers.toList()
+        val base = shown
+        value = if (lay.isEmpty() || base == null) null else withContext(Dispatchers.Default) {
+            val k = min(1f, 1280f / max(base.width, base.height))
+            val small = if (k < 1f) Bitmap.createScaledBitmap(base, (base.width * k).roundToInt(), (base.height * k).roundToInt(), true) else base
+            val g = Bitmap.createBitmap(small.width, small.height, Bitmap.Config.ARGB_8888)
+            Canvas(g).drawBitmap(small, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = ColorMatrixColorFilter(android.graphics.ColorMatrix(matrix)) })
+            applyLayers(g, lay).also { g.recycle() }
+        }
+    }
+
     /** The edited picture: rotate, crop, color. With [withBars], black bars go on last so they stay pure black. */
     fun render(maxSide: Int, withBars: Boolean): Bitmap {
-        val full = rotate(Privacy.decode(context, item.uri, maxSide), quarter)
+        val lay = layers.toList()
+        val loaded = rotate(Privacy.decode(context, srcUri, if (lay.isEmpty()) maxSide else min(maxSide, 3072)), quarter)
+        val full = if (lay.isEmpty()) loaded else {
+            val g = Bitmap.createBitmap(loaded.width, loaded.height, Bitmap.Config.ARGB_8888)
+            Canvas(g).drawBitmap(loaded, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = ColorMatrixColorFilter(android.graphics.ColorMatrix(matrix)) })
+            applyLayers(g, lay).also { g.recycle() }
+        }
         val x = (crop.left * full.width).roundToInt().coerceIn(0, full.width - 1)
         val y = (crop.top * full.height).roundToInt().coerceIn(0, full.height - 1)
         val w = (crop.width * full.width).roundToInt().coerceIn(1, full.width - x)
         val h = (crop.height * full.height).roundToInt().coerceIn(1, full.height - y)
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = ColorMatrixColorFilter(android.graphics.ColorMatrix(matrix)) }
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { if (lay.isEmpty()) colorFilter = ColorMatrixColorFilter(android.graphics.ColorMatrix(matrix)) }
         Canvas(out).drawBitmap(full, -x.toFloat(), -y.toFloat(), paint)
         if (withBars) Redact.burn(out, bars.toList(), full.width, full.height, x, y)
         full.recycle()
@@ -181,6 +222,9 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit, onEnhance: (MediaItem) ->
                     val name = item.name.substringBeforeLast('.') + "_edit_" + System.currentTimeMillis() / 1000 + ".jpg"
                     val uri = Privacy.saveJpeg(context, out, name, "Pictures/Gallery Edited/")
                     if (!Prefs.cleanOnEdit) Privacy.copyInfo(context, item.uri, uri)
+                    if (layers.isNotEmpty()) {
+                        LayerStore.save(context, name, EditProject(srcUri.toString(), quarter, listOf(crop.left, crop.top, crop.right, crop.bottom), bright, contrast, saturation, look, layers.toList()))
+                    }
                     out.recycle()
                 }.isSuccess
             }
@@ -232,7 +276,7 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit, onEnhance: (MediaItem) ->
                     do {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val two = event.changes.count { it.pressed } > 1
-                        if (two || (zoom > 1f && tool != Tool.Crop && tool != Tool.Redact)) {
+                        if (two || (zoom > 1f && tool != Tool.Crop && tool != Tool.Redact && tool != Tool.Layers)) {
                             val old = zoom
                             zoom = (zoom * event.calculateZoom()).coerceIn(1f, 6f)
                             val c = event.calculateCentroid(useCurrent = false)
@@ -254,11 +298,17 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit, onEnhance: (MediaItem) ->
             if (bmp == null) {
                 Text("Opening…", color = C.Sub)
             } else Box(Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y }) {
+                val pv = preview
                 Image(
-                    bmp.asImageBitmap(), null, contentScale = ContentScale.Fit,
-                    colorFilter = ColorFilter.colorMatrix(ColorMatrix(matrix)),
+                    (pv ?: bmp).asImageBitmap(), null, contentScale = ContentScale.Fit,
+                    colorFilter = if (pv == null) ColorFilter.colorMatrix(ColorMatrix(matrix)) else null,
                     modifier = Modifier.fillMaxSize(),
                 )
+                val selMask = layers.getOrNull(sel)?.mask
+                if (tool == Tool.Layers && selMask != null) {
+                    val ov = remember(selMask, tick) { maskOverlay(selMask) }
+                    Image(ov.asImageBitmap(), null, contentScale = ContentScale.Fit, alpha = 0.45f, modifier = Modifier.fillMaxSize())
+                }
                 val scale = min(box.width / bmp.width.toFloat(), box.height / bmp.height.toFloat())
                 val img = Size(bmp.width * scale, bmp.height * scale)
                 val origin = Offset((box.width - img.width) / 2, (box.height - img.height) / 2)
@@ -266,6 +316,21 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit, onEnhance: (MediaItem) ->
                 DrawCanvas(
                     Modifier.fillMaxSize().pointerInput(tool, img, origin) {
                         if (tool == Tool.Redact) { redactDrag(bars, img, origin) { zoom }; return@pointerInput }
+                        if (tool == Tool.Layers) {
+                            var last = Offset.Zero
+                            fun stamp(a: Offset, b: Offset) {
+                                val m = layers.getOrNull(sel)?.mask ?: return
+                                fun nx(x: Float) = ((x - origin.x) / img.width).coerceIn(0f, 1f)
+                                fun ny(y: Float) = ((y - origin.y) / img.height).coerceIn(0f, 1f)
+                                paintMask(m, nx(a.x), ny(a.y), nx(b.x), ny(b.y), brush, hide)
+                                brushPos = Offset(nx(b.x), ny(b.y)); tick++
+                            }
+                            detectDragGestures(
+                                onDragStart = { p -> last = p; stamp(p, p) },
+                                onDrag = { change, _ -> change.consume(); stamp(last, change.position); last = change.position },
+                            )
+                            return@pointerInput
+                        }
                         if (tool != Tool.Crop) return@pointerInput
                         var handle = -1 // 0..3 corners, 4 = move the whole frame
                         detectDragGestures(
@@ -306,6 +371,9 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit, onEnhance: (MediaItem) ->
                             drawRect(Color.White, Offset(tl.x + sz.width - grip / 2, tl.y + sz.height - grip / 2), Size(grip, grip))
                         }
                     }
+                    if (tool == Tool.Layers) brushPos?.let {
+                        drawCircle(Color.White, brush * img.width, Offset(origin.x + it.x * img.width, origin.y + it.y * img.height), style = Stroke(1.5.dp.toPx() / zoom))
+                    }
                     val dim = Color.Black.copy(alpha = 0.55f)
                     drawRect(dim, Offset(origin.x, origin.y), Size(img.width, r.top - origin.y))
                     drawRect(dim, Offset(origin.x, r.bottom), Size(img.width, origin.y + img.height - r.bottom))
@@ -331,14 +399,21 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit, onEnhance: (MediaItem) ->
                     SquareButton("Reset") { crop = Rect(0f, 0f, 1f, 1f) }
                 }
                 Tool.Rotate -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SquareButton("Rotate left") { quarter = (quarter + 3) % 4; crop = Rect(0f, 0f, 1f, 1f); bars.clear() }
-                    SquareButton("Rotate right") { quarter = (quarter + 1) % 4; crop = Rect(0f, 0f, 1f, 1f); bars.clear() }
+                    SquareButton("Rotate left") { quarter = (quarter + 3) % 4; crop = Rect(0f, 0f, 1f, 1f); bars.clear(); for (i in layers.indices) layers[i] = layers[i].copy(mask = freshMask(quarter)); tick++ }
+                    SquareButton("Rotate right") { quarter = (quarter + 1) % 4; crop = Rect(0f, 0f, 1f, 1f); bars.clear(); for (i in layers.indices) layers[i] = layers[i].copy(mask = freshMask(quarter)); tick++ }
                 }
                 Tool.Light -> {
                     LabeledSlider("Brightness", bright, -0.5f..0.5f) { bright = it }
                     LabeledSlider("Contrast", contrast, 0.5f..1.5f) { contrast = it }
                 }
                 Tool.Color -> LabeledSlider("Saturation", saturation, 0f..2f) { saturation = it }
+                Tool.Layers -> LayersPanel(
+                    layers, sel, hide, brush,
+                    onSelect = { sel = it }, onChange = { i, l -> setLayer(i, l) },
+                    onAdd = { k -> if (source != null) { layers.add(Layer(System.nanoTime(), k, mask = freshMask(quarter))); sel = layers.lastIndex; tick++ } },
+                    onDelete = { if (sel in layers.indices) { layers.removeAt(sel); sel = layers.lastIndex; tick++ } },
+                    onHide = { hide = it }, onInvert = { layers.getOrNull(sel)?.let { invertMask(it.mask); tick++ } }, onBrush = { brush = it },
+                )
                 Tool.Redact -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Drag to draw a black bar. Drag a bar to move it, its corner to resize. Replace overwrites the original.",
                         color = C.Sub, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(top = 2.dp))
@@ -374,17 +449,17 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit, onEnhance: (MediaItem) ->
             )
         }
 
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(top = 10.dp, bottom = 12.dp), horizontalArrangement = Arrangement.SpaceAround) {
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(top = 10.dp, bottom = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Tool.entries.forEach { t ->
                 val on = t == tool
                 Column(
-                    Modifier.widthIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable { tool = t }.padding(4.dp),
+                    Modifier.widthIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).clickable { tool = t }.padding(4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(
                         when (t) {
                             Tool.Crop -> Icons.Outlined.Crop; Tool.Rotate -> Icons.Outlined.Refresh; Tool.Light -> Icons.Outlined.LightMode
-                            Tool.Color -> Icons.Outlined.Palette; Tool.Filters -> Icons.Outlined.AutoAwesome; Tool.Redact -> Icons.Outlined.Square
+                            Tool.Color -> Icons.Outlined.Palette; Tool.Filters -> Icons.Outlined.AutoAwesome; Tool.Layers -> Icons.Outlined.Layers; Tool.Redact -> Icons.Outlined.Square
                         },
                         null, tint = if (on) C.Accent else C.Text,
                     )
@@ -393,7 +468,7 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit, onEnhance: (MediaItem) ->
                 }
             }
             Column(
-                Modifier.widthIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable { onEnhance(item) }.padding(4.dp),
+                Modifier.widthIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).clickable { onEnhance(item) }.padding(4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Icon(Icons.Outlined.HighQuality, null, tint = C.Text)
