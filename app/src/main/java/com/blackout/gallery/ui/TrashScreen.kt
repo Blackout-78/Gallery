@@ -55,8 +55,8 @@ fun TrashScreen(onBack: () -> Unit) {
     val chosen = entries.filter { it.file in picked }
 
     Column(Modifier.fillMaxSize().background(C.Bg)) {
-        TitleBar("Trash", "${entries.size} items · emptied after ${Prefs.trashDays} days", onBack) {
-            if (entries.isNotEmpty()) SquareButton(if (picked.size == entries.size) "Select none" else "Select all") {
+        TitleBar("Trash", "${entries.size} item${if (entries.size == 1) "" else "s"} · emptied after ${Prefs.trashDays} days", onBack) {
+            if (entries.isNotEmpty()) SquareButton(if (picked.size == entries.size) "Clear selection" else "Select all") {
                 picked = if (picked.size == entries.size) emptySet() else entries.map { it.file }.toSet()
             }
         }
@@ -106,7 +106,7 @@ fun TrashScreen(onBack: () -> Unit) {
             title = { Text("Delete forever?") },
             text = { Text("${chosen.size} item${if (chosen.size == 1) "" else "s"} will be gone for good.") },
             confirmButton = {
-                TextButton(onClick = { confirm = false; scope.launch { Trash.deleteForever(chosen); picked = emptySet() } }) { Text("Delete", color = C.Danger) }
+                TextButton(onClick = { confirm = false; scope.launch { Trash.deleteForever(chosen); picked = emptySet() } }) { Text("Delete forever", color = C.Danger) }
             },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
         )

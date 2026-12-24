@@ -45,8 +45,8 @@ fun FoldersScreen(onBack: () -> Unit) {
     val hidden = list?.count { Prefs.isExcluded(it.path) } ?: 0
 
     Column(Modifier.fillMaxSize().background(C.Bg)) {
-        TitleBar("Folders", if (list == null) "Looking…" else "${list.size - hidden} of ${list.size} shown", onBack) {
-            if (Prefs.excludedFolders.isNotEmpty()) SquareButton("Show all") {
+        TitleBar("Choose folders", if (list == null) "Looking…" else "${list.size - hidden} of ${list.size} shown", onBack) {
+            if (Prefs.excludedFolders.isNotEmpty()) SquareButton("Show all folders") {
                 Prefs.showAllFolders(); GalleryState.refresh(context)
             }
         }

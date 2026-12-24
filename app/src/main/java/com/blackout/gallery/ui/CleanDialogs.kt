@@ -95,7 +95,7 @@ private fun DuplicatesDialog(groups: List<com.blackout.gallery.data.Duplicates.G
             TextButton(onClick = {
                 CleanUi.dups = null
                 com.blackout.gallery.GalleryApp.appScope.launch { Actions.removeDuplicates(context, groups) }
-            }) { Text("Remove $extras", color = C.Danger) }
+            }) { Text("Remove duplicates", color = C.Danger) }
         },
         dismissButton = { TextButton(onClick = { CleanUi.dups = null }) { Text("Cancel") } },
     )
@@ -178,7 +178,7 @@ private fun ReportDialog(r: Privacy.CleanResult, onClose: () -> Unit) {
                 Text(if (rebuilt > 0) "No date or other info is stored inside the rebuilt photos." else "Kept: the date the photo was taken, so it stays in place in your timeline.", color = C.Sub, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
             }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text("OK") } },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
     )
 }
 
@@ -220,7 +220,7 @@ private fun ChooseLevelDialog(items: List<com.blackout.gallery.data.MediaItem>) 
                         androidx.compose.material3.Checkbox(checked = scrub, onCheckedChange = { scrub = it },
                             colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = C.Accent))
                         Column {
-                            Text("Also scrub sensor noise", color = C.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Scrub sensor noise", color = C.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             Text("Weakens your camera's fingerprint. Photo becomes 90% size, slightly softer.", color = C.Sub, fontSize = 12.sp)
                         }
                     }
@@ -233,7 +233,7 @@ private fun ChooseLevelDialog(items: List<com.blackout.gallery.data.MediaItem>) 
                 CleanUi.ask = null
                 // Runs in the app's own scope: closing this box must not stop the cleaning.
                 com.blackout.gallery.GalleryApp.appScope.launch { Actions.runClean(context, items, maximum, maximum && scrub) }
-            }) { Text(if (maximum) "Wipe" else "Remove") }
+            }) { Text(if (maximum) "Wipe photos" else "Remove") }
         },
         dismissButton = { TextButton(onClick = { CleanUi.ask = null }) { Text("Cancel") } },
     )

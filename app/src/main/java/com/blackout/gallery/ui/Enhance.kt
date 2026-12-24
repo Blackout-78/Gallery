@@ -208,7 +208,7 @@ fun EnhanceScreen(item: MediaItem, onClose: () -> Unit) {
                     .clickable { if (working != null) EnhanceJob.stop() else enhance() }.padding(vertical = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(if (working != null) "Stop" else "Enhance", color = if (working != null) C.Text else C.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (working != null) "Stop" else "Enhance photo", color = if (working != null) C.Text else C.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
             LinearProgressIndicator(
                 progress = { if (working != null) working.progress else if (result != null) 1f else 0f },

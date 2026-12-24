@@ -71,34 +71,33 @@ fun SettingsScreen(bottom: Dp, onFolders: () -> Unit = {}) {
         Text("Settings", color = C.Text, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, top = 24.dp, bottom = 12.dp))
 
         Section("PRIVACY") {
-            SettingRow("Remove hidden info when sharing", "Always on. Shared copies never carry it.") {
+            SettingRow("Remove hidden info on share", "Always on") {
                 Switch(checked = true, onCheckedChange = null, enabled = false, colors = switchColors())
             }
             var guard by remember { mutableStateOf(com.blackout.gallery.ScreenGuard.isOn(context)) }
-            SettingRow("Screen protection", "Blanks Gallery in the recent apps list and blocks screenshots and screen recording") {
+            SettingRow("Block screenshots", "Hides Gallery in recent apps") {
                 Switch(checked = guard, onCheckedChange = { guard = it; com.blackout.gallery.ScreenGuard.set(context, it) }, colors = switchColors())
             }
-            SettingRow("Share at maximum level", "Shared copies are rebuilt from pixels and get random file names") {
+            SettingRow("Rebuild shared photos", "New pixels, random names") {
                 Switch(checked = Prefs.shareMax, onCheckedChange = { Prefs.shareMax = it }, colors = switchColors())
             }
-            if (Prefs.shareMax) SettingRow("Scrub sensor noise when sharing", "Weakens your camera's fingerprint. Shared photos are 90% size, slightly softer") {
+            if (Prefs.shareMax) SettingRow("Scrub sensor noise", "Shared photos are 90% size, slightly softer") {
                 Switch(checked = Prefs.shareScrub, onCheckedChange = { Prefs.shareScrub = it }, colors = switchColors())
             }
-            SettingRow("Remove hidden info on edit", "Saved copies are cleaned") {
+            SettingRow("Remove hidden info on edit", "Saved copies") {
                 Switch(checked = Prefs.cleanOnEdit, onCheckedChange = { Prefs.cleanOnEdit = it }, colors = switchColors())
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 SettingRow(
                     "Allow changes without asking",
-                    if (noAsking) "On — cleaning and deleting skip Android's \"Allow?\" box" else "Off — Android asks before each clean or delete",
+                    if (noAsking) "On" else "Off",
                     onClick = {
                         context.startActivity(Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA, Uri.parse("package:${context.packageName}")))
                     },
                 ) { Text(if (noAsking) "On" else "Off", color = C.Sub, fontSize = 14.sp) }
                 SettingRow(
-                    "Clean new photos automatically",
-                    if (noAsking) "Photos that arrive from now on lose hidden info by themselves. Photos already here are not touched"
-                    else "Needs \"Allow changes without asking\" turned on first",
+                    "Clean new photos",
+                    if (noAsking) "New photos only" else "Needs Allow changes first",
                 ) {
                     Switch(
                         checked = Prefs.autoClean,
@@ -107,7 +106,7 @@ fun SettingsScreen(bottom: Dp, onFolders: () -> Unit = {}) {
                     )
                 }
             }
-            Text("Hidden info means location, phone model and serial numbers, owner name, notes and extra data blocks. Photos don't store IP addresses. Nothing can remove what's visible in the picture itself, like faces or street signs.",
+            Text("Hidden info: location, phone model, owner name, notes.",
                 color = C.Sub, fontSize = 12.sp, modifier = Modifier.padding(vertical = 10.dp))
         }
 
@@ -115,7 +114,7 @@ fun SettingsScreen(bottom: Dp, onFolders: () -> Unit = {}) {
             SettingRow("Choose folders", "${Prefs.excludedFolders.size} hidden. Switch folders on or off", onClick = onFolders) {
                 Text("›", color = C.Sub, fontSize = 20.sp)
             }
-            SettingRow("Find new photos automatically", "Photos from transfers, downloads or new folders appear here without a restart", divider = false) {
+            SettingRow("Find new photos", "", divider = false) {
                 Switch(checked = Prefs.autoScan, onCheckedChange = { Prefs.autoScan = it }, colors = switchColors())
             }
         }
@@ -125,7 +124,7 @@ fun SettingsScreen(bottom: Dp, onFolders: () -> Unit = {}) {
                 onClick = { com.blackout.gallery.GalleryApp.appScope.launch { com.blackout.gallery.ui.Actions.findDuplicates(context) } }) {
                 Text("›", color = C.Sub, fontSize = 20.sp)
             }
-            SettingRow("Remove duplicates after cleaning", "Other copies of cleaned photos go to Trash", divider = false) {
+            SettingRow("Remove duplicates after clean", "Other copies go to Trash", divider = false) {
                 Switch(checked = Prefs.dupAfterClean, onCheckedChange = { Prefs.dupAfterClean = it }, colors = switchColors())
             }
         }
@@ -133,7 +132,7 @@ fun SettingsScreen(bottom: Dp, onFolders: () -> Unit = {}) {
         Section("TRASH") {
             var days by remember { mutableFloatStateOf(Prefs.trashDays.toFloat()) }
             Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                Text("Keep deleted items", color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                Text("Keep trash for", color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                 val d = days.roundToInt()
                 Text("$d day${if (d == 1) "" else "s"}", color = C.AccentInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
@@ -149,31 +148,31 @@ fun SettingsScreen(bottom: Dp, onFolders: () -> Unit = {}) {
             }
             Spacer(Modifier.height(4.dp))
             HorizontalDivider(color = C.Line)
-            SettingRow("Empty trash now", "${Trash.entries.size} items", onClick = { if (Trash.entries.isNotEmpty()) confirmEmpty = true }, divider = false) {
+            SettingRow("Empty trash", "${Trash.entries.size} item${if (Trash.entries.size == 1) "" else "s"}", onClick = { if (Trash.entries.isNotEmpty()) confirmEmpty = true }, divider = false) {
                 Text("›", color = C.Sub, fontSize = 20.sp)
             }
         }
 
         Section("LOOK") {
-            SettingRow("Theme", if (Prefs.black) "Black" else "Dark", onClick = { Prefs.black = !Prefs.black }) {
+            SettingRow("Switch theme", if (Prefs.black) "Black" else "Dark", onClick = { Prefs.black = !Prefs.black }) {
                 Text("Switch", color = C.Sub, fontSize = 14.sp)
             }
-            SettingRow("Accent color", "Color wheel", onClick = { colorPicker = true }) { Swatch(C.Accent) }
-            SettingRow("Grid size", "${Prefs.grid} per row", onClick = { choose = "grid" }, divider = false) { Text("›", color = C.Sub, fontSize = 20.sp) }
+            SettingRow("Pick accent color", "Color wheel", onClick = { colorPicker = true }) { Swatch(C.Accent) }
+            SettingRow("Set grid size", "${Prefs.grid} per row", onClick = { choose = "grid" }, divider = false) { Text("›", color = C.Sub, fontSize = 20.sp) }
         }
 
         Section("APP ICON") { AppIconSection() }
 
         Section("BROWSING") {
-            SettingRow("Start tab", Prefs.startTab, onClick = { choose = "start" }) { Text("›", color = C.Sub, fontSize = 20.sp) }
-            SettingRow("Sort", Prefs.sort.label, onClick = { choose = "sort" }) { Text("›", color = C.Sub, fontSize = 20.sp) }
-            SettingRow("Videos", "Camera folder only", divider = false) {}
+            SettingRow("Set start tab", Prefs.startTab, onClick = { choose = "start" }) { Text("›", color = C.Sub, fontSize = 20.sp) }
+            SettingRow("Set sort order", Prefs.sort.label, onClick = { choose = "sort" }) { Text("›", color = C.Sub, fontSize = 20.sp) }
+            Text("Videos: Camera folder only.", color = C.Sub, fontSize = 12.sp, modifier = Modifier.padding(vertical = 10.dp))
         }
         Section("UPDATES") {
             val ctx = LocalContext.current
             SettingRow("Open GitHub Releases", "Opens in your browser", onClick = { com.blackout.gallery.Version.openReleases(ctx) }, divider = false) { Text("›", color = C.Sub, fontSize = 20.sp) }
         }
-        Text("Gallery works fully offline. It has no internet permission and collects nothing.",
+        Text("Works offline. Collects nothing.",
             color = C.Sub, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp))
         Text(com.blackout.gallery.Version.full, color = C.Sub, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
     }
@@ -194,7 +193,7 @@ fun SettingsScreen(bottom: Dp, onFolders: () -> Unit = {}) {
         AlertDialog(
             onDismissRequest = { confirmEmpty = false },
             title = { Text("Empty trash?") },
-            text = { Text("${Trash.entries.size} items will be gone for good.") },
+            text = { Text("${Trash.entries.size} item${if (Trash.entries.size == 1) "" else "s"} will be gone for good.") },
             confirmButton = { TextButton(onClick = { confirmEmpty = false; scope.launch { Trash.deleteForever(Trash.entries) } }) { Text("Empty", color = C.Danger) } },
             dismissButton = { TextButton(onClick = { confirmEmpty = false }) { Text("Cancel") } },
         )
@@ -225,7 +224,7 @@ private fun SettingRow(title: String, sub: String, onClick: (() -> Unit)? = null
         ) {
             Column(Modifier.weight(1f)) {
                 Text(title, color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                Text(sub, color = C.Sub, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                if (sub.isNotEmpty()) Text(sub, color = C.Sub, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
             }
             end()
         }
@@ -275,15 +274,15 @@ private fun AppIconSection() {
     SettingRow("Main color", "Color wheel", onClick = { picker = "main" }) { Swatch(Color(Prefs.iconMain)) }
     SettingRow("Second color", "Color wheel", onClick = { picker = "second" }) { Swatch(Color(Prefs.iconSecond)) }
     SettingRow(
-        "App drawer icon",
-        if (applied) "Updated" else "Changes by itself. Tap to refresh if it looks old.",
+        "Refresh app icon",
+        if (applied) "Updated" else "Tap if it looks old",
         onClick = { AppIcon.sync(context, Prefs.iconStyle, Prefs.iconMain, Prefs.iconSecond); applied = true },
     ) { Text("›", color = C.Sub, fontSize = 20.sp) }
-    SettingRow("Add to home screen", "Exact colors. Updates by itself when you change them.", onClick = {
+    SettingRow("Add to home screen", "Exact colors", onClick = {
         val ok = AppIcon.pinOrUpdate(context, Prefs.iconStyle, Prefs.iconMain, Prefs.iconSecond, ask = true)
         if (!ok) android.widget.Toast.makeText(context, "Your home screen doesn't allow adding icons this way", android.widget.Toast.LENGTH_SHORT).show()
     }, divider = false) { Text("›", color = C.Sub, fontSize = 20.sp) }
-    Text("Changing the drawer icon can remove a Gallery icon you dragged from the drawer to your home screen. Use Add to home screen instead.",
+    Text("Changing the icon can remove a home-screen copy. Use Add to home screen.",
         color = C.Sub, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
 
     picker?.let { which ->

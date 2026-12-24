@@ -144,7 +144,7 @@ fun AlbumsTab(query: String, onQuery: (String) -> Unit, picked: Set<Long>, onPic
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(album.name, color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${album.items.size} items", color = C.Sub, fontSize = 13.sp)
+                    Text("${album.items.size} item${if (album.items.size == 1) "" else "s"}", color = C.Sub, fontSize = 13.sp)
                 }
             }
             if (query.isBlank() && picked.isEmpty()) item(key = "trash") {
@@ -154,7 +154,7 @@ fun AlbumsTab(query: String, onQuery: (String) -> Unit, picked: Set<Long>, onPic
                     }
                     Spacer(Modifier.height(6.dp))
                     Text("Trash", color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text("${Trash.entries.size} items · ${Prefs.trashDays} days", color = C.Sub, fontSize = 13.sp)
+                    Text("${Trash.entries.size} item${if (Trash.entries.size == 1) "" else "s"} · ${Prefs.trashDays} days", color = C.Sub, fontSize = 13.sp)
                 }
             }
         }
@@ -199,7 +199,7 @@ fun AlbumScreen(albumId: Long, selection: Selection, onBack: () -> Unit, onOpen:
     // "Show" un-blurs only while you're looking at this album; it's blurred again next time.
     var reveal by remember(albumId) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        if (selection.active) SelectTopBar(selection, list) else TitleBar(all.firstOrNull()?.album ?: "Album", "${list.size} items", onBack) {
+        if (selection.active) SelectTopBar(selection, list) else TitleBar(all.firstOrNull()?.album ?: "Album", "${list.size} item${if (list.size == 1) "" else "s"}", onBack) {
             if (blurred) IconButton(onClick = { reveal = !reveal }) {
                 Icon(if (reveal) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (reveal) "Hide again" else "Show for now", tint = C.Text)
             }

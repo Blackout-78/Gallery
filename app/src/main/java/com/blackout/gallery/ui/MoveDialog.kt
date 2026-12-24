@@ -84,7 +84,7 @@ fun MoveDialog(items: List<MediaItem>, onDone: () -> Unit, onCancel: () -> Unit)
                         Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(C.Card), contentAlignment = Alignment.Center) {
                             Icon(Icons.Outlined.CreateNewFolder, null, tint = C.AccentInk)
                         }
-                        Text("New album", color = C.AccentInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp))
+                        Text("Create album", color = C.AccentInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp))
                     }
                     LazyColumn(Modifier.heightIn(max = 380.dp)) {
                         items(targets, key = { it.id }) { album ->
@@ -95,7 +95,7 @@ fun MoveDialog(items: List<MediaItem>, onDone: () -> Unit, onCancel: () -> Unit)
                                 Thumb(album.cover.uri, Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(C.Card), com.blackout.gallery.data.Prefs.isBlurred(album.id))
                                 Column(Modifier.padding(start = 12.dp)) {
                                     Text(album.name, color = C.Text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${album.items.size} items", color = C.Sub, fontSize = 12.sp)
+                                    Text("${album.items.size} item${if (album.items.size == 1) "" else "s"}", color = C.Sub, fontSize = 12.sp)
                                 }
                             }
                         }

@@ -263,7 +263,7 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit, onEnhance: (MediaItem) ->
             Text("Edit", color = C.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             Box(
                 Modifier.clip(RoundedCornerShape(20.dp)).background(C.Accent).clickable { if (bars.isNotEmpty()) confirm = true else save() }.padding(horizontal = 16.dp, vertical = 9.dp),
-            ) { Text(if (saving) "Saving…" else if (bars.isNotEmpty()) "Replace" else "Save copy", color = C.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+            ) { Text(if (saving) "Saving…" else if (bars.isNotEmpty()) "Replace original" else "Save copy", color = C.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
         }
 
         // The picture, with the crop frame on top.
@@ -396,7 +396,7 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit, onEnhance: (MediaItem) ->
             when (tool) {
                 Tool.Crop -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Drag the corners to crop.", color = C.Sub, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(top = 8.dp))
-                    SquareButton("Reset") { crop = Rect(0f, 0f, 1f, 1f) }
+                    SquareButton("Reset crop") { crop = Rect(0f, 0f, 1f, 1f) }
                 }
                 Tool.Rotate -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SquareButton("Rotate left") { quarter = (quarter + 3) % 4; crop = Rect(0f, 0f, 1f, 1f); bars.clear(); for (i in layers.indices) layers[i] = layers[i].copy(mask = freshMask(quarter)); tick++ }
@@ -418,8 +418,8 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit, onEnhance: (MediaItem) ->
                     Text("Drag to draw a black bar. Drag a bar to move it, its corner to resize. Replace overwrites the original.",
                         color = C.Sub, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(top = 2.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SquareButton("Undo") { bars.removeLastOrNull() }
-                        SquareButton("Clear all") { bars.clear() }
+                        SquareButton("Undo bar") { bars.removeLastOrNull() }
+                        SquareButton("Clear all bars") { bars.clear() }
                     }
                 }
                 Tool.Filters -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -484,7 +484,7 @@ fun EditorScreen(item: MediaItem, onClose: () -> Unit, onEnhance: (MediaItem) ->
             title = { Text("Replace the original?") },
             text = { Text("This replaces the original. It can't be undone.") },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel", color = C.Sub) } },
-            confirmButton = { TextButton(onClick = { confirm = false; replaceOriginal() }) { Text("Replace", color = Color(0xFFFF5A5F)) } },
+            confirmButton = { TextButton(onClick = { confirm = false; replaceOriginal() }) { Text("Replace original", color = Color(0xFFFF5A5F)) } },
         )
     }
 }

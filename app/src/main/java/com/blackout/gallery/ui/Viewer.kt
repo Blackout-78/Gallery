@@ -121,7 +121,7 @@ fun ViewerScreen(ids: List<Long>, startId: Long, onBack: () -> Unit, onEnhance: 
             Box {
                 IconButton(onClick = { more = true }) { Icon(Icons.Filled.MoreVert, "More", tint = C.Text) }
                 DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
-                    if (!item.isVideo) DropdownMenuItem(text = { Text("Enhance", color = C.Text) }, onClick = { more = false; onEnhance(item) })
+                    if (!item.isVideo) DropdownMenuItem(text = { Text("Enhance photo", color = C.Text) }, onClick = { more = false; onEnhance(item) })
                     DropdownMenuItem(text = { Text("Add to home screen", color = C.Text) }, onClick = { more = false; Shortcuts.pinPhoto(context, item) })
                 }
             }
